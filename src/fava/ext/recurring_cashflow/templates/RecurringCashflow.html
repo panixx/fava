@@ -5,7 +5,7 @@
 <h2>Recurring transactions</h2>
 <p>Templates are saved next to your Beancount file and are used for projections only; they do not automatically add entries to your ledger.</p>
 
-<form method="post" action="{{ url_for('extension_endpoint', extension_name=extension.name, endpoint='add') }}">
+<form method="post" action="{{ request.path.rstrip('/') }}/add">
   <fieldset>
     <legend>Add recurring transaction</legend>
     <label>Name <input name="name" required maxlength="100"></label>
@@ -31,7 +31,7 @@
   <ul>
   {% for rule in rules %}
     <li><strong>{{ rule.name }}</strong> — {{ rule.narration }} ({{ rule.frequency }}, from {{ rule.start_date }}{% if rule.end_date %} through {{ rule.end_date }}{% endif %})
-      <form method="post" action="{{ url_for('extension_endpoint', extension_name=extension.name, endpoint='delete') }}" style="display:inline">
+      <form method="post" action="{{ request.path.rstrip('/') }}/delete" style="display:inline">
         <input type="hidden" name="id" value="{{ rule.id }}">
         <button type="submit">Delete</button>
       </form>
