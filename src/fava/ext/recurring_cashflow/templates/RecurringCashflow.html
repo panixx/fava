@@ -72,21 +72,30 @@
 {% set rules = extension.recurring_transactions() %}
 {% if rules %}
   <h3>Saved templates</h3>
-  <ul>
+  <ul class="recurring-template-list">
   {% for rule in rules %}
-    <li><strong>{{ rule.name }}</strong> — {{ rule.narration }} ({{ rule.frequency }}, from {{ rule.start_date }}{% if rule.end_date %} through {{ rule.end_date }}{% endif %})
-      <form method="get" action="{{ request.path }}" style="display:inline">
-        <input type="hidden" name="account" value="{{ rule.account or (rule.postings[0].account if rule.postings else selected_account) }}">
-        <input type="hidden" name="edit" value="{{ rule.id }}">
-        <button type="submit">Edit</button>
-      </form>
-      <form method="post" action="{{ request.path.rstrip('/') }}/delete" style="display:inline">
-        <input type="hidden" name="id" value="{{ rule.id }}">
-        <button type="submit">Delete</button>
-      </form>
+    <li class="recurring-template-row">
+      <span class="recurring-template-summary"><strong>{{ rule.name }}</strong> — {{ rule.narration }} ({{ rule.frequency }}, from {{ rule.start_date }}{% if rule.end_date %} through {{ rule.end_date }}{% endif %})</span>
+      <span class="recurring-template-actions">
+        <form method="get" action="{{ request.path }}">
+          <input type="hidden" name="account" value="{{ rule.account or (rule.postings[0].account if rule.postings else selected_account) }}">
+          <input type="hidden" name="edit" value="{{ rule.id }}">
+          <button type="submit">Edit</button>
+        </form>
+        <form method="post" action="{{ request.path.rstrip('/') }}/delete">
+          <input type="hidden" name="id" value="{{ rule.id }}">
+          <button type="submit">Delete</button>
+        </form>
+      </span>
     </li>
   {% endfor %}
   </ul>
+  <style>
+    .recurring-template-row { display: flex; align-items: center; gap: 1rem; margin-block: 0.5rem; }
+    .recurring-template-summary { flex: 1; }
+    .recurring-template-actions { display: inline-flex; align-items: center; gap: 0.5rem; }
+    .recurring-template-actions form { display: flex; align-items: center; margin: 0; }
+  </style>
 {% else %}<p>No recurring transactions saved yet.</p>{% endif %}
 
 <hr>
@@ -100,7 +109,13 @@
 {% if selected_account %}
   {% set projection = extension.forecast(selected_account, selected_currency, months) %}
   {% if projection %}
-    <svelte-component type="charts"><script type="application/json">{{ extension.forecast_chart(projection, selected_currency)|tojson }}</script></svelte-component>
+    <div id="recurring-cashflow-chart" role="img" aria-label="Projected balance line chart"></div>
+    <script id="recurring-cashflow-chart-data" type="application/json">{{ projection|tojson }}</script>
+    <section id="recurring-cashflow-point-details" aria-live="polite">
+      <h3>Balance changes</h3>
+      <p>Hover over or select a chart point to see the transactions behind that change.</p>
+      <ul id="recurring-cashflow-transactions"></ul>
+    </section>
     <table>
       <thead><tr><th>Date</th><th>Transaction</th><th>Change ({{ selected_currency }})</th><th>Projected balance ({{ selected_currency }})</th></tr></thead>
       <tbody>{% for row in projection %}<tr><td>{{ row.date }}</td><td>{{ row.narration }}</td><td>{{ row.amount }}</td><td>{{ row.balance }}</td></tr>{% endfor %}</tbody>

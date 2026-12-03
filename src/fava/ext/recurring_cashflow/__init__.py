@@ -161,6 +161,7 @@ class RecurringCashflow(FavaExtensionBase):
                 for posting in entry.postings:
                     if posting.account == account and posting.units.currency == currency:
                         balance += posting.units.number
+
         events: list[tuple[date, str, Decimal]] = []
         for rule in self.recurring_transactions():
             frequency = str(rule.get("frequency", ""))
@@ -183,10 +184,26 @@ class RecurringCashflow(FavaExtensionBase):
                 if amount:
                     events.append((occurrence, str(rule.get("narration", "Recurring transaction")), amount))
                 occurrence = _next_occurrence(occurrence, frequency, start.day)
-        rows: list[dict[str, object]] = [{"date": today, "narration": "Current balance", "amount": Decimal(), "balance": balance}]
-        for event_date, narration, amount in sorted(events):
-            balance += amount
-            rows.append({"date": event_date, "narration": narration, "amount": amount, "balance": balance})
+
+        rows: list[dict[str, object]] = [{"date": today, "narration": "Current balance", "amount": Decimal(), "balance": balance, "transactions": []}]
+        grouped_events: dict[date, list[tuple[str, Decimal]]] = {}
+        for event_date, narration, amount in events:
+            grouped_events.setdefault(event_date, []).append((narration, amount))
+        for event_date in sorted(grouped_events):
+            day_events = grouped_events[event_date]
+            day_amount = sum((amount for _narration, amount in day_events), Decimal())
+            balance += day_amount
+            transactions = [
+                {"narration": narration, "amount": amount}
+                for narration, amount in day_events
+            ]
+            rows.append({
+                "date": event_date,
+                "narration": "; ".join(narration for narration, _amount in day_events),
+                "amount": day_amount,
+                "balance": balance,
+                "transactions": transactions,
+            })
         return rows
 
     def forecast_chart(self, rows: list[dict[str, object]], currency: str) -> list[dict[str, object]]:
