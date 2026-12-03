@@ -44,18 +44,18 @@
         <option value="income" {% if transaction_type == 'income' %}selected{% endif %}>Income</option>
       </select>
     </label>
-    <label id="expense-account-label" {% if transaction_type != 'expense' %}hidden{% endif %}>Expense account
-      <select name="category_account" id="recurring-expense-account" {% if transaction_type != 'expense' %}disabled{% endif %}>
-        {% for account in extension.expense_accounts() %}
-          <option value="{{ account }}" {% if editing and transaction_type == 'expense' and editing.category_account == account %}selected{% endif %}>{{ account }}</option>
-        {% else %}<option value="" disabled>No expense accounts found</option>{% endfor %}
-      </select>
-    </label>
-    <label id="income-account-label" {% if transaction_type != 'income' %}hidden{% endif %}>Income account
-      <select name="category_account" id="recurring-income-account" {% if transaction_type != 'income' %}disabled{% endif %}>
-        {% for account in extension.income_accounts() %}
-          <option value="{{ account }}" {% if editing and transaction_type == 'income' and editing.category_account == account %}selected{% endif %}>{{ account }}</option>
-        {% else %}<option value="" disabled>No income accounts found</option>{% endfor %}
+    <label>Category account
+      <select name="category_account" id="recurring-category-account" required>
+        <optgroup label="Expense accounts" data-transaction-type="expense" {% if transaction_type != 'expense' %}hidden{% endif %}>
+          {% for account in extension.expense_accounts() %}
+            <option value="{{ account }}" {% if editing and transaction_type == 'expense' and editing.category_account == account %}selected{% endif %}>{{ account }}</option>
+          {% else %}<option value="" disabled>No expense accounts found</option>{% endfor %}
+        </optgroup>
+        <optgroup label="Income accounts" data-transaction-type="income" {% if transaction_type != 'income' %}hidden{% endif %}>
+          {% for account in extension.income_accounts() %}
+            <option value="{{ account }}" {% if editing and transaction_type == 'income' and editing.category_account == account %}selected{% endif %}>{{ account }}</option>
+          {% else %}<option value="" disabled>No income accounts found</option>{% endfor %}
+        </optgroup>
       </select>
     </label>
     <label>Amount
@@ -167,9 +167,7 @@
   }
   #recurring-transaction-form .recurring-description,
   #recurring-transaction-form .recurring-currency-note,
-  #recurring-transaction-form .recurring-form-actions {
-    grid-column: 1 / -1;
-  }
+  #recurring-transaction-form .recurring-form-actions { grid-column: 1 / -1; }
   #recurring-transaction-form .recurring-date-row {
     grid-column: 1 / -1;
     display: grid;

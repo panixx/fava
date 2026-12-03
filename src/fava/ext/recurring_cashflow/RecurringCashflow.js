@@ -4,29 +4,43 @@
 export default {
   onExtensionPageLoad() {
     const typeSelect = document.getElementById("recurring-transaction-type");
-    const expenseLabel = document.getElementById("expense-account-label");
-    const incomeLabel = document.getElementById("income-account-label");
-    const expenseSelect = document.getElementById("recurring-expense-account");
-    const incomeSelect = document.getElementById("recurring-income-account");
+    const categorySelect = document.getElementById("recurring-category-account");
 
     if (
-      typeSelect instanceof HTMLSelectElement &&
-      expenseLabel instanceof HTMLLabelElement &&
-      incomeLabel instanceof HTMLLabelElement &&
-      expenseSelect instanceof HTMLSelectElement &&
-      incomeSelect instanceof HTMLSelectElement
+      !(typeSelect instanceof HTMLSelectElement) ||
+      !(categorySelect instanceof HTMLSelectElement)
     ) {
-      const updateCategoryAccounts = () => {
-        const incomeSelected = typeSelect.value === "income";
-        expenseLabel.hidden = incomeSelected;
-        incomeLabel.hidden = !incomeSelected;
-        expenseSelect.disabled = incomeSelected;
-        expenseSelect.required = !incomeSelected;
-        incomeSelect.disabled = !incomeSelected;
-        incomeSelect.required = incomeSelected;
-      };
-      typeSelect.addEventListener("change", updateCategoryAccounts);
-      updateCategoryAccounts();
+      return;
     }
+
+    const optionsByType = new Map(
+      [...categorySelect.querySelectorAll("optgroup")].map((group) => [
+        group.dataset.transactionType,
+        [...group.querySelectorAll("option")],
+      ]),
+    );
+
+    const updateCategoryAccounts = () => {
+      const previousValue = categorySelect.value;
+      const options = optionsByType.get(typeSelect.value) || [];
+      const selectedOption = options.find(
+        (option) => option.value === previousValue && !option.disabled,
+      );
+      const nextOptions = options.map((option) => {
+        const clone = /** @type {HTMLOptionElement} */ (option.cloneNode(true));
+        clone.selected = false;
+        return clone;
+      });
+      categorySelect.replaceChildren(...nextOptions);
+      if (selectedOption) {
+        categorySelect.value = selectedOption.value;
+      } else {
+        const firstAvailable = nextOptions.find((option) => !option.disabled);
+        if (firstAvailable) categorySelect.value = firstAvailable.value;
+      }
+    };
+
+    typeSelect.addEventListener("change", updateCategoryAccounts);
+    updateCategoryAccounts();
   },
 };
