@@ -32,14 +32,13 @@ _FREQUENCIES = {
     "quarterly": ("months", 3),
     "semiannual": ("months", 6),
     "annual": ("months", 12),
-    # Keep compatibility with recurring rules created by the original UI.
     "yearly": ("months", 12),
 }
 _CREDIT_CARD_NAME = re.compile(r"credit.?card|visa|mastercard|amex|discover|(^|:)cc($|:)")
 
 
 def _next_occurrence(day: date, frequency: str, anchor_day: int) -> date:
-    """Return the next scheduled date, clamping month-end dates as needed."""
+    """Return the next schedule date, clamping month-end dates as needed."""
     unit, amount = _FREQUENCIES[frequency]
     if unit == "days":
         return day + timedelta(days=amount)
@@ -70,7 +69,44 @@ class RecurringCashflow(FavaExtensionBase):
             return []
         if not isinstance(rules, list):
             raise ValueError("The recurring transaction file must contain a JSON list.")
-        return rules
+        return [rule for rule in rules if isinstance(rule, dict)]
+
+    def editing_rule(self) -> dict[str, object] | None:
+        """Get a normalized rule selected for editing, if any."""
+        identifier = request.args.get("edit", "")
+        if not identifier:
+            return None
+        rule = next((item for item in self.recurring_transactions() if item.get("id") == identifier), None)
+        if rule is None:
+            return None
+        postings = rule.get("postings", [])
+        if not isinstance(postings, list):
+            return None
+        payment_account = str(rule.get("account", ""))
+        category_account = str(rule.get("category_account", ""))
+        amount = rule.get("amount", "")
+        currency = self.currencies()[0]
+        if not payment_account or not category_account:
+            try:
+                payment, category = postings[:2]
+                payment_account = str(payment["account"])
+                category_account = str(category["account"])
+                amount = abs(Decimal(str(payment["amount"])))
+                currency = str(payment["currency"])
+            except (IndexError, KeyError, TypeError, ValueError):
+                return None
+        transaction_type = str(rule.get("transaction_type", ""))
+        if transaction_type not in {"expense", "income"}:
+            transaction_type = "income" if Decimal(str(amount)) < 0 else "expense"
+        return {
+            **rule,
+            "account": payment_account,
+            "category_account": category_account,
+            "amount": str(abs(Decimal(str(amount)))),
+            "currency": currency,
+            "transaction_type": transaction_type,
+            "description": str(rule.get("description", rule.get("narration", ""))),
+        }
 
     def accounts(self) -> Sequence[str]:
         """Return ledger accounts for the forecast account selector."""
@@ -92,22 +128,14 @@ class RecurringCashflow(FavaExtensionBase):
         return sorted(accounts)
 
     def expense_accounts(self) -> Sequence[str]:
-        """Return accounts rooted under the ledger's configured expenses root."""
-        _assets, _liabilities, _equity, _income, expenses_root = self.ledger.root_accounts
-        return sorted(
-            account
-            for account in self.ledger.accounts
-            if account == expenses_root or account.startswith(f"{expenses_root}:")
-        )
+        """Return accounts under the configured expenses root."""
+        _assets, _liabilities, _equity, _income, root = self.ledger.root_accounts
+        return sorted(account for account in self.ledger.accounts if account == root or account.startswith(f"{root}:"))
 
     def income_accounts(self) -> Sequence[str]:
-        """Return accounts rooted under the ledger's configured income root."""
-        _assets, _liabilities, _equity, income_root, _expenses = self.ledger.root_accounts
-        return sorted(
-            account
-            for account in self.ledger.accounts
-            if account == income_root or account.startswith(f"{income_root}:")
-        )
+        """Return accounts under the configured income root."""
+        _assets, _liabilities, _equity, root, _expenses = self.ledger.root_accounts
+        return sorted(account for account in self.ledger.accounts if account == root or account.startswith(f"{root}:"))
 
     def currencies(self) -> Sequence[str]:
         """Return the ledger's configured operating currencies."""
@@ -125,22 +153,18 @@ class RecurringCashflow(FavaExtensionBase):
         today = today or date.today()
         months = min(max(months, 1), 24)
         end_month = today.month - 1 + months
-        end_date = date(
-            today.year + end_month // 12,
-            end_month % 12 + 1,
-            min(today.day, monthrange(today.year + end_month // 12, end_month % 12 + 1)[1]),
-        )
-
+        end_date = date(today.year + end_month // 12, end_month % 12 + 1,
+                        min(today.day, monthrange(today.year + end_month // 12, end_month % 12 + 1)[1]))
         balance = Decimal()
         for entry in self.ledger.all_entries:
             if isinstance(entry, Transaction) and entry.date <= today:
                 for posting in entry.postings:
                     if posting.account == account and posting.units.currency == currency:
                         balance += posting.units.number
-
         events: list[tuple[date, str, Decimal]] = []
         for rule in self.recurring_transactions():
-            if not isinstance(rule, dict) or rule.get("frequency") not in _FREQUENCIES:
+            frequency = str(rule.get("frequency", ""))
+            if frequency not in _FREQUENCIES:
                 continue
             try:
                 start = date.fromisoformat(str(rule["start_date"]))
@@ -148,31 +172,18 @@ class RecurringCashflow(FavaExtensionBase):
                 postings = rule["postings"]
                 if not isinstance(postings, list):
                     continue
-                amount = sum(
-                    (
-                        Decimal(str(posting["amount"]))
-                        for posting in postings
-                        if posting["account"] == account and posting["currency"] == currency
-                    ),
-                    Decimal(),
-                )
+                amount = sum((Decimal(str(posting["amount"])) for posting in postings
+                              if posting["account"] == account and posting["currency"] == currency), Decimal())
             except (KeyError, TypeError, ValueError):
                 continue
             occurrence = start
-            anchor_day = start.day
             while occurrence < today:
-                occurrence = _next_occurrence(occurrence, str(rule["frequency"]), anchor_day)
+                occurrence = _next_occurrence(occurrence, frequency, start.day)
             while occurrence <= end_date and (stop is None or occurrence <= stop):
                 if amount:
                     events.append((occurrence, str(rule.get("narration", "Recurring transaction")), amount))
-                occurrence = _next_occurrence(occurrence, str(rule["frequency"]), anchor_day)
-
-        rows: list[dict[str, object]] = [{
-            "date": today,
-            "narration": "Current balance",
-            "amount": Decimal(),
-            "balance": balance,
-        }]
+                occurrence = _next_occurrence(occurrence, frequency, start.day)
+        rows: list[dict[str, object]] = [{"date": today, "narration": "Current balance", "amount": Decimal(), "balance": balance}]
         for event_date, narration, amount in sorted(events):
             balance += amount
             rows.append({"date": event_date, "narration": narration, "amount": amount, "balance": balance})
@@ -180,20 +191,15 @@ class RecurringCashflow(FavaExtensionBase):
 
     def forecast_chart(self, rows: list[dict[str, object]], currency: str) -> list[dict[str, object]]:
         """Return projected balances in Fava's line-chart format."""
-        return [{
-            "type": "balances",
-            "label": f"Projected balance ({currency})",
-            "key": "recurring_cashflow_projection",
-            "data": [
-                {"date": row["date"], "balance": {currency: row["balance"]}}
-                for row in rows
-            ],
-        }]
+        return [{"type": "balances", "label": f"Projected balance ({currency})",
+                 "key": "recurring_cashflow_projection",
+                 "data": [{"date": row["date"], "balance": {currency: row["balance"]}} for row in rows]}]
 
     @extension_endpoint(methods=["POST"])
     def add(self) -> Response:
-        """Save a recurring transaction template submitted by the report form."""
+        """Create or update a recurring transaction template."""
         try:
+            identifier = request.form.get("id", "").strip()
             account = request.form.get("account", "")
             category_account = request.form.get("category_account", "")
             transaction_type = request.form.get("transaction_type", "")
@@ -206,16 +212,12 @@ class RecurringCashflow(FavaExtensionBase):
             if account not in self.payment_accounts():
                 raise ValueError("Choose an asset or credit-card account from the list.")
             if transaction_type == "expense":
-                allowed_categories = self.expense_accounts()
-                payment_amount = -amount
-                category_amount = amount
+                valid_categories, payment_amount, category_amount = self.expense_accounts(), -amount, amount
             elif transaction_type == "income":
-                allowed_categories = self.income_accounts()
-                payment_amount = amount
-                category_amount = -amount
+                valid_categories, payment_amount, category_amount = self.income_accounts(), amount, -amount
             else:
                 raise ValueError("Choose expense or income.")
-            if category_account not in allowed_categories:
+            if category_account not in valid_categories:
                 raise ValueError("Choose an account matching the selected transaction type.")
             if frequency not in _FREQUENCIES:
                 raise ValueError("Choose a supported frequency.")
@@ -223,14 +225,17 @@ class RecurringCashflow(FavaExtensionBase):
                 raise ValueError("Amount must be a positive number.")
             if end is not None and end < start:
                 raise ValueError("The end date must be on or after the start date.")
-
             currency = self.currencies()[0]
-            narration = description or f"Recurring {category_account.rsplit(':', 1)[-1]}"
-            rules = self.recurring_transactions()
-            rules.append({
-                "id": uuid.uuid4().hex,
-                "name": description or category_account.rsplit(":", 1)[-1],
-                "narration": narration,
+            description = description or f"Recurring {category_account.rsplit(':', 1)[-1]}"
+            rule = {
+                "id": identifier or uuid.uuid4().hex,
+                "name": description,
+                "description": description,
+                "narration": description,
+                "account": account,
+                "category_account": category_account,
+                "amount": str(amount),
+                "currency": currency,
                 "transaction_type": transaction_type,
                 "frequency": frequency,
                 "start_date": start.isoformat(),
@@ -239,7 +244,17 @@ class RecurringCashflow(FavaExtensionBase):
                     {"account": account, "amount": str(payment_amount), "currency": currency},
                     {"account": category_account, "amount": str(category_amount), "currency": currency},
                 ],
-            })
+            }
+            rules = self.recurring_transactions()
+            if identifier:
+                for index, existing in enumerate(rules):
+                    if existing.get("id") == identifier:
+                        rules[index] = rule
+                        break
+                else:
+                    raise ValueError("The recurring transaction to edit no longer exists.")
+            else:
+                rules.append(rule)
             self._rules_path.write_text(json.dumps(rules, indent=2) + "\n", encoding="utf-8")
         except (IndexError, OSError, ValueError) as error:
             return Response(str(error), status=400, mimetype="text/plain")
