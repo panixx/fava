@@ -17,6 +17,7 @@ from flask import request
 from flask.wrappers import Response
 
 from fava.beans.abc import Transaction
+from fava.core.inventory import SimpleCounterInventory
 from fava.ext import FavaExtensionBase
 from fava.ext import extension_endpoint
 
@@ -53,6 +54,7 @@ class RecurringCashflow(FavaExtensionBase):
     """Manage recurring transaction templates and view a projected balance."""
 
     report_title = "Recurring Cashflow"
+    has_js_module = True
 
     @property
     def _rules_path(self) -> Path:
@@ -97,6 +99,15 @@ class RecurringCashflow(FavaExtensionBase):
             account
             for account in self.ledger.accounts
             if account == expenses_root or account.startswith(f"{expenses_root}:")
+        )
+
+    def income_accounts(self) -> Sequence[str]:
+        """Return accounts rooted under the ledger's configured income root."""
+        _assets, _liabilities, _equity, income_root, _expenses = self.ledger.root_accounts
+        return sorted(
+            account
+            for account in self.ledger.accounts
+            if account == income_root or account.startswith(f"{income_root}:")
         )
 
     def currencies(self) -> Sequence[str]:
@@ -157,18 +168,36 @@ class RecurringCashflow(FavaExtensionBase):
                     events.append((occurrence, str(rule.get("narration", "Recurring transaction")), amount))
                 occurrence = _next_occurrence(occurrence, str(rule["frequency"]), anchor_day)
 
-        rows: list[dict[str, object]] = []
+        rows: list[dict[str, object]] = [{
+            "date": today,
+            "narration": "Current balance",
+            "amount": Decimal(),
+            "balance": balance,
+        }]
         for event_date, narration, amount in sorted(events):
             balance += amount
             rows.append({"date": event_date, "narration": narration, "amount": amount, "balance": balance})
         return rows
+
+    def forecast_chart(self, rows: list[dict[str, object]], currency: str) -> list[dict[str, object]]:
+        """Return projected balances in Fava's line-chart format."""
+        return [{
+            "type": "balances",
+            "label": f"Projected balance ({currency})",
+            "key": "recurring_cashflow_projection",
+            "data": [
+                {"date": row["date"], "balance": {currency: row["balance"]}}
+                for row in rows
+            ],
+        }]
 
     @extension_endpoint(methods=["POST"])
     def add(self) -> Response:
         """Save a recurring transaction template submitted by the report form."""
         try:
             account = request.form.get("account", "")
-            expense_account = request.form.get("expense_account", "")
+            category_account = request.form.get("category_account", "")
+            transaction_type = request.form.get("transaction_type", "")
             description = request.form.get("description", "").strip()
             frequency = request.form.get("frequency", "")
             currency = request.form.get("currency", "")
@@ -178,8 +207,18 @@ class RecurringCashflow(FavaExtensionBase):
             end = date.fromisoformat(end_text) if end_text else None
             if account not in self.payment_accounts():
                 raise ValueError("Choose an asset or credit-card account from the list.")
-            if expense_account not in self.expense_accounts():
-                raise ValueError("Choose an expense account from the list.")
+            if transaction_type == "expense":
+                allowed_categories = self.expense_accounts()
+                payment_amount = -amount
+                category_amount = amount
+            elif transaction_type == "income":
+                allowed_categories = self.income_accounts()
+                payment_amount = amount
+                category_amount = -amount
+            else:
+                raise ValueError("Choose expense or income.")
+            if category_account not in allowed_categories:
+                raise ValueError("Choose an account matching the selected transaction type.")
             if frequency not in _FREQUENCIES:
                 raise ValueError("Choose a supported frequency.")
             if currency not in self.currencies():
@@ -189,18 +228,19 @@ class RecurringCashflow(FavaExtensionBase):
             if end is not None and end < start:
                 raise ValueError("The end date must be on or after the start date.")
 
-            narration = description or f"Recurring {expense_account.rsplit(':', 1)[-1]}"
+            narration = description or f"Recurring {category_account.rsplit(':', 1)[-1]}"
             rules = self.recurring_transactions()
             rules.append({
                 "id": uuid.uuid4().hex,
-                "name": description or expense_account.rsplit(":", 1)[-1],
+                "name": description or category_account.rsplit(":", 1)[-1],
                 "narration": narration,
+                "transaction_type": transaction_type,
                 "frequency": frequency,
                 "start_date": start.isoformat(),
                 "end_date": end.isoformat() if end else "",
                 "postings": [
-                    {"account": account, "amount": str(-amount), "currency": currency},
-                    {"account": expense_account, "amount": str(amount), "currency": currency},
+                    {"account": account, "amount": str(payment_amount), "currency": currency},
+                    {"account": category_account, "amount": str(category_amount), "currency": currency},
                 ],
             })
             self._rules_path.write_text(json.dumps(rules, indent=2) + "\n", encoding="utf-8")

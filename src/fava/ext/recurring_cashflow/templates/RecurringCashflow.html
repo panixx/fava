@@ -5,9 +5,15 @@
 <h2>Recurring transactions</h2>
 <p>Templates are saved next to your Beancount file and are used for projections only; they do not automatically add entries to your ledger.</p>
 
-<form method="post" action="{{ request.path.rstrip('/') }}/add">
+<form method="post" action="{{ request.path.rstrip('/') }}/add" id="recurring-transaction-form">
   <fieldset>
     <legend>Add recurring transaction</legend>
+    <label>Transaction type
+      <select name="transaction_type" id="recurring-transaction-type" required>
+        <option value="expense" selected>Expense</option>
+        <option value="income">Income</option>
+      </select>
+    </label>
     <label>Account
       <select name="account" required>
         {% for account in extension.payment_accounts() %}
@@ -15,10 +21,13 @@
         {% endfor %}
       </select>
     </label>
-    <label>Expense account
-      <select name="expense_account" required>
+    <label id="category-account-label">Expense account
+      <select name="category_account" id="recurring-category-account" required>
         {% for account in extension.expense_accounts() %}
-          <option value="{{ account }}">{{ account }}</option>
+          <option value="{{ account }}" data-transaction-type="expense">{{ account }}</option>
+        {% endfor %}
+        {% for account in extension.income_accounts() %}
+          <option value="{{ account }}" data-transaction-type="income" hidden>{{ account }}</option>
         {% endfor %}
       </select>
     </label>
@@ -82,6 +91,7 @@
 {% if selected_account %}
   {% set projection = extension.forecast(selected_account, selected_currency, months) %}
   {% if projection %}
+    <svelte-component type="charts"><script type="application/json">{{ extension.forecast_chart(projection, selected_currency)|tojson }}</script></svelte-component>
     <table>
       <thead><tr><th>Date</th><th>Transaction</th><th>Change ({{ selected_currency }})</th><th>Projected balance ({{ selected_currency }})</th></tr></thead>
       <tbody>
