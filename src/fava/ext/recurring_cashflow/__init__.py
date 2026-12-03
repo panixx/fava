@@ -17,7 +17,6 @@ from flask import request
 from flask.wrappers import Response
 
 from fava.beans.abc import Transaction
-from fava.core.inventory import SimpleCounterInventory
 from fava.ext import FavaExtensionBase
 from fava.ext import extension_endpoint
 
@@ -200,7 +199,6 @@ class RecurringCashflow(FavaExtensionBase):
             transaction_type = request.form.get("transaction_type", "")
             description = request.form.get("description", "").strip()
             frequency = request.form.get("frequency", "")
-            currency = request.form.get("currency", "")
             amount = Decimal(request.form.get("amount", ""))
             start = date.fromisoformat(request.form.get("start_date", ""))
             end_text = request.form.get("end_date", "").strip()
@@ -221,13 +219,12 @@ class RecurringCashflow(FavaExtensionBase):
                 raise ValueError("Choose an account matching the selected transaction type.")
             if frequency not in _FREQUENCIES:
                 raise ValueError("Choose a supported frequency.")
-            if currency not in self.currencies():
-                raise ValueError("Choose an operating currency from the list.")
             if not amount.is_finite() or amount <= 0:
                 raise ValueError("Amount must be a positive number.")
             if end is not None and end < start:
                 raise ValueError("The end date must be on or after the start date.")
 
+            currency = self.currencies()[0]
             narration = description or f"Recurring {category_account.rsplit(':', 1)[-1]}"
             rules = self.recurring_transactions()
             rules.append({
@@ -244,7 +241,7 @@ class RecurringCashflow(FavaExtensionBase):
                 ],
             })
             self._rules_path.write_text(json.dumps(rules, indent=2) + "\n", encoding="utf-8")
-        except (OSError, ValueError) as error:
+        except (IndexError, OSError, ValueError) as error:
             return Response(str(error), status=400, mimetype="text/plain")
         return redirect(request.referrer or "..")
 

@@ -6,7 +6,7 @@ This Fava extension lets you save recurring transaction templates and project th
 2026-01-01 custom "fava-extension" "fava.ext.recurring_cashflow"
 ```
 
-Open **Recurring Cashflow** in Fava's sidebar. Select expense or income, a payment account, a matching category account, an optional description, amount, operating currency, frequency, and start/end dates. Expense transactions select accounts under the ledger's configured expenses root; income transactions select accounts under its configured income root. Payment accounts include assets and credit-card accounts. Operating currencies are taken from the ledger's `operating_currency` option.
+The **Add Transaction** form starts with the asset or credit-card account to use as the payment account. Choose expense or income, then select an account from the corresponding configured Expenses or Income account hierarchy. Enter an amount, frequency, start date, optional end date, and optional description. The form does not ask for currency: it uses the first currency in the ledger's `operating_currency` option.
 
 For liability accounts to be recognized as credit cards, include `credit card`, `visa`, `mastercard`, `amex`, `discover`, or `cc` in the account name, or mark its `open` directive with:
 

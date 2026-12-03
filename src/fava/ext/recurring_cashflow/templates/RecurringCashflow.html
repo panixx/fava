@@ -7,35 +7,27 @@
 
 <form method="post" action="{{ request.path.rstrip('/') }}/add" id="recurring-transaction-form">
   <fieldset>
-    <legend>Add recurring transaction</legend>
-    <label>Transaction type
-      <select name="transaction_type" id="recurring-transaction-type" required>
-        <option value="expense" selected>Expense</option>
-        <option value="income">Income</option>
-      </select>
-    </label>
-    <label>Account
+    <legend>Add Transaction</legend>
+    <label>Asset or credit-card account
       <select name="account" required>
         {% for account in extension.payment_accounts() %}
           <option value="{{ account }}">{{ account }}</option>
         {% endfor %}
       </select>
     </label>
-    <label id="category-account-label">Expense account
+    <label>Transaction type
+      <select name="transaction_type" id="recurring-transaction-type" required>
+        <option value="expense" selected>Expense</option>
+        <option value="income">Income</option>
+      </select>
+    </label>
+    <label id="category-account-label">Expense / income account
       <select name="category_account" id="recurring-category-account" required>
         {% for account in extension.expense_accounts() %}
           <option value="{{ account }}" data-transaction-type="expense">{{ account }}</option>
         {% endfor %}
         {% for account in extension.income_accounts() %}
           <option value="{{ account }}" data-transaction-type="income" hidden>{{ account }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Description (optional) <input name="description" maxlength="200"></label>
-    <label>Currency
-      <select name="currency" required>
-        {% for currency in extension.currencies() %}
-          <option value="{{ currency }}">{{ currency }}</option>
         {% endfor %}
       </select>
     </label>
@@ -53,6 +45,8 @@
     </label>
     <label>Start date <input type="date" name="start_date" required value="{{ today().isoformat() }}"></label>
     <label>End date (optional) <input type="date" name="end_date"></label>
+    <label>Description (optional) <input name="description" maxlength="200"></label>
+    <p>Transactions use the ledger's default operating currency: {{ extension.currencies()[0] }}.</p>
     <button type="submit">Save recurring transaction</button>
   </fieldset>
 </form>
