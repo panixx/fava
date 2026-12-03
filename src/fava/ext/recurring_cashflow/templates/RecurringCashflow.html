@@ -1,33 +1,51 @@
-{% set selected_account = request.args.get('account', '') %}
+{% set selected_account = request.args.get('account', extension.payment_accounts()[0] if extension.payment_accounts() else '') %}
 {% set selected_currency = request.args.get('currency', ledger.options['operating_currency'][0]) %}
 {% set months = request.args.get('months', '12')|int %}
 
 <h2>Recurring transactions</h2>
 <p>Templates are saved next to your Beancount file and are used for projections only; they do not automatically add entries to your ledger.</p>
 
-<form method="post" action="{{ request.path.rstrip('/') }}/add" id="recurring-transaction-form">
+<form method="get" id="recurring-payment-account-form">
   <fieldset>
-    <legend>Add Transaction</legend>
+    <legend>Cashflow account</legend>
     <label>Asset or credit-card account
       <select name="account" required>
         {% for account in extension.payment_accounts() %}
-          <option value="{{ account }}">{{ account }}</option>
+          <option value="{{ account }}" {% if selected_account == account %}selected{% endif %}>{{ account }}</option>
         {% endfor %}
       </select>
     </label>
+    <input type="hidden" name="currency" value="{{ selected_currency }}">
+    <input type="hidden" name="months" value="{{ months }}">
+    <button type="submit">Select account</button>
+  </fieldset>
+</form>
+
+<form method="post" action="{{ request.path.rstrip('/') }}/add" id="recurring-transaction-form">
+  <input type="hidden" name="account" value="{{ selected_account }}">
+  <fieldset>
+    <legend>Add Transaction</legend>
     <label>Transaction type
       <select name="transaction_type" id="recurring-transaction-type" required>
         <option value="expense" selected>Expense</option>
         <option value="income">Income</option>
       </select>
     </label>
-    <label id="category-account-label">Expense / income account
-      <select name="category_account" id="recurring-category-account" required>
+    <label id="expense-account-label">Expense account
+      <select name="category_account" id="recurring-expense-account" required>
         {% for account in extension.expense_accounts() %}
-          <option value="{{ account }}" data-transaction-type="expense">{{ account }}</option>
+          <option value="{{ account }}">{{ account }}</option>
+        {% else %}
+          <option value="" disabled>No expense accounts found</option>
         {% endfor %}
+      </select>
+    </label>
+    <label id="income-account-label" hidden>Income account
+      <select name="category_account" id="recurring-income-account" disabled>
         {% for account in extension.income_accounts() %}
-          <option value="{{ account }}" data-transaction-type="income" hidden>{{ account }}</option>
+          <option value="{{ account }}">{{ account }}</option>
+        {% else %}
+          <option value="" disabled>No income accounts found</option>
         {% endfor %}
       </select>
     </label>
@@ -47,7 +65,7 @@
     <label>End date (optional) <input type="date" name="end_date"></label>
     <label>Description (optional) <input name="description" maxlength="200"></label>
     <p>Transactions use the ledger's default operating currency: {{ extension.currencies()[0] }}.</p>
-    <button type="submit">Save recurring transaction</button>
+    <button type="submit" {% if not selected_account %}disabled{% endif %}>Save recurring transaction</button>
   </fieldset>
 </form>
 
@@ -71,13 +89,7 @@
 <hr>
 <h2>Projected cashflow</h2>
 <form method="get">
-  <label>Account
-    <select name="account">
-      {% for account in extension.accounts() %}
-        <option value="{{ account }}" {% if selected_account == account %}selected{% endif %}>{{ account }}</option>
-      {% endfor %}
-    </select>
-  </label>
+  <input type="hidden" name="account" value="{{ selected_account }}">
   <label>Currency <input name="currency" value="{{ selected_currency }}" required></label>
   <label>Months <input type="number" name="months" min="1" max="24" value="{{ months }}"></label>
   <button type="submit">Update projection</button>
@@ -98,5 +110,5 @@
     <p>No projected transactions for {{ selected_account }} in {{ selected_currency }} during this period.</p>
   {% endif %}
 {% else %}
-  <p>Choose an account to see its projected balance.</p>
+  <p>Open an asset or credit-card account in the ledger to add recurring transactions and see a projection.</p>
 {% endif %}

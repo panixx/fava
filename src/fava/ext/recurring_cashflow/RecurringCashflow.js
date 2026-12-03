@@ -4,33 +4,29 @@
 export default {
   onExtensionPageLoad() {
     const typeSelect = document.getElementById("recurring-transaction-type");
-    const categorySelect = document.getElementById("recurring-category-account");
-    const categoryLabel = document.getElementById("category-account-label");
+    const expenseLabel = document.getElementById("expense-account-label");
+    const incomeLabel = document.getElementById("income-account-label");
+    const expenseSelect = document.getElementById("recurring-expense-account");
+    const incomeSelect = document.getElementById("recurring-income-account");
+
     if (
       !(typeSelect instanceof HTMLSelectElement) ||
-      !(categorySelect instanceof HTMLSelectElement) ||
-      !categoryLabel
+      !(expenseLabel instanceof HTMLLabelElement) ||
+      !(incomeLabel instanceof HTMLLabelElement) ||
+      !(expenseSelect instanceof HTMLSelectElement) ||
+      !(incomeSelect instanceof HTMLSelectElement)
     ) {
       return;
     }
 
     const updateCategoryAccounts = () => {
-      const type = typeSelect.value;
-      const currentValue = categorySelect.value;
-      let firstAvailable = "";
-      for (const option of categorySelect.options) {
-        const available = option.dataset.transactionType === type;
-        option.hidden = !available;
-        option.disabled = !available;
-        if (available && !firstAvailable) firstAvailable = option.value;
-      }
-      if (categorySelect.selectedOptions[0]?.disabled) {
-        categorySelect.value = firstAvailable;
-      } else if (currentValue) {
-        categorySelect.value = currentValue;
-      }
-      categoryLabel.firstChild!.textContent =
-        type === "income" ? "Income account " : "Expense account ";
+      const incomeSelected = typeSelect.value === "income";
+      expenseLabel.hidden = incomeSelected;
+      incomeLabel.hidden = !incomeSelected;
+      expenseSelect.disabled = incomeSelected;
+      expenseSelect.required = !incomeSelected;
+      incomeSelect.disabled = !incomeSelected;
+      incomeSelect.required = incomeSelected;
     };
 
     typeSelect.addEventListener("change", updateCategoryAccounts);
