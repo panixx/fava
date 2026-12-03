@@ -8,7 +8,7 @@
 <p>Templates are saved next to your Beancount file and are used for projections only; they do not automatically add entries to your ledger.</p>
 
 <form method="get" id="recurring-payment-account-form">
-  <fieldset>
+  <fieldset class="recurring-account-fieldset">
     <legend>Cashflow account</legend>
     <label>Asset or credit-card account
       <select name="account" required>
@@ -26,9 +26,11 @@
 <form method="post" action="{{ request.path.rstrip('/') }}/add" id="recurring-transaction-form">
   <input type="hidden" name="account" value="{{ selected_account }}">
   {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
-  <fieldset>
+  <fieldset class="recurring-form-grid">
     <legend>{% if editing %}Edit{% else %}Add{% endif %} Transaction</legend>
-    <label>Description (optional) <input name="description" maxlength="200" value="{{ editing.description if editing else '' }}"></label>
+    <label class="recurring-description">Description (optional)
+      <input name="description" maxlength="200" value="{{ editing.description if editing else '' }}">
+    </label>
     <label>Transaction type
       <select name="transaction_type" id="recurring-transaction-type" required>
         <option value="expense" {% if transaction_type == 'expense' %}selected{% endif %}>Expense</option>
@@ -49,7 +51,9 @@
         {% else %}<option value="" disabled>No income accounts found</option>{% endfor %}
       </select>
     </label>
-    <label>Amount <input name="amount" type="number" min="0.01" step="any" required value="{{ editing.amount if editing else '' }}"></label>
+    <label>Amount
+      <input name="amount" type="number" min="0.01" step="any" required value="{{ editing.amount if editing else '' }}">
+    </label>
     <label>Frequency
       <select name="frequency" required>
         <option value="weekly" {% if editing and editing.frequency == 'weekly' %}selected{% endif %}>Weekly</option>
@@ -61,11 +65,17 @@
         <option value="annual" {% if editing and editing.frequency in ['annual', 'yearly'] %}selected{% endif %}>Annual</option>
       </select>
     </label>
-    <label>Start date <input type="date" name="start_date" required value="{{ editing.start_date if editing else today().isoformat() }}"></label>
-    <label>End date (optional) <input type="date" name="end_date" value="{{ editing.end_date if editing and editing.end_date else '' }}"></label>
-    <p>Transactions use the ledger's default operating currency: {{ extension.currencies()[0] }}.</p>
-    <button type="submit" {% if not selected_account %}disabled{% endif %}>{% if editing %}Save changes{% else %}Add recurring transaction{% endif %}</button>
-    {% if editing %}<a href="{{ request.path }}?account={{ selected_account }}">Cancel editing</a>{% endif %}
+    <label>Start date
+      <input type="date" name="start_date" required value="{{ editing.start_date if editing else today().isoformat() }}">
+    </label>
+    <label>End date (optional)
+      <input type="date" name="end_date" value="{{ editing.end_date if editing and editing.end_date else '' }}">
+    </label>
+    <p class="recurring-currency-note">Currency defaults to {{ extension.currencies()[0] }} from the ledger's operating currency.</p>
+    <div class="recurring-form-actions">
+      <button type="submit" {% if not selected_account %}disabled{% endif %}>{% if editing %}Save changes{% else %}Add recurring transaction{% endif %}</button>
+      {% if editing %}<a href="{{ request.path }}?account={{ selected_account }}">Cancel editing</a>{% endif %}
+    </div>
   </fieldset>
 </form>
 
@@ -95,6 +105,7 @@
     {% endfor %}
     </tbody>
   </table>
+
   <style>
     .recurring-template-table { width: 100%; border-collapse: collapse; }
     .recurring-template-table th,
@@ -124,3 +135,42 @@
     </table>
   {% else %}<p>No projected transactions for {{ selected_account }} in {{ selected_currency }} during this period.</p>{% endif %}
 {% else %}<p>Open an asset or credit-card account in the ledger in order to add recurring transactions and see a projection.</p>{% endif %}
+
+<style>
+  #recurring-transaction-form .recurring-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem 1.25rem;
+    align-items: end;
+  }
+  #recurring-transaction-form .recurring-form-grid > label {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-weight: 500;
+  }
+  #recurring-transaction-form .recurring-form-grid input,
+  #recurring-transaction-form .recurring-form-grid select {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.5rem;
+  }
+  #recurring-transaction-form .recurring-description,
+  #recurring-transaction-form .recurring-currency-note,
+  #recurring-transaction-form .recurring-form-actions {
+    grid-column: 1 / -1;
+  }
+  #recurring-transaction-form .recurring-currency-note { margin: 0; }
+  #recurring-transaction-form .recurring-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  @media (max-width: 600px) {
+    #recurring-transaction-form .recurring-form-grid { grid-template-columns: minmax(0, 1fr); }
+    #recurring-transaction-form .recurring-description,
+    #recurring-transaction-form .recurring-currency-note,
+    #recurring-transaction-form .recurring-form-actions { grid-column: auto; }
+  }
+</style>
