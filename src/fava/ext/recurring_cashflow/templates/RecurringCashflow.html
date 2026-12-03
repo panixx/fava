@@ -1,0 +1,75 @@
+{% set selected_account = request.args.get('account', '') %}
+{% set selected_currency = request.args.get('currency', ledger.options['operating_currency'][0]) %}
+{% set months = request.args.get('months', '12')|int %}
+
+<h2>Recurring transactions</h2>
+<p>Templates are saved next to your Beancount file and are used for projections only; they do not automatically add entries to your ledger.</p>
+
+<form method="post" action="{{ url_for('extension_endpoint', extension_name=extension.name, endpoint='add') }}">
+  <fieldset>
+    <legend>Add recurring transaction</legend>
+    <label>Name <input name="name" required maxlength="100"></label>
+    <label>Narration <input name="narration" required maxlength="200"></label>
+    <label>Frequency
+      <select name="frequency">
+        <option value="weekly">Weekly</option>
+        <option value="monthly" selected>Monthly</option>
+        <option value="yearly">Yearly</option>
+      </select>
+    </label>
+    <label>First date <input type="date" name="start_date" required value="{{ today().isoformat() }}"></label>
+    <label>Last date (optional) <input type="date" name="end_date"></label>
+    <label>Postings <textarea name="postings" required rows="4" placeholder="Assets:Checking | -120.00 | USD&#10;Expenses:Rent | 120.00 | USD"></textarea></label>
+    <p>Enter one posting per line as <code>account | amount | currency</code>. Amounts must balance per currency.</p>
+    <button type="submit">Save recurring transaction</button>
+  </fieldset>
+</form>
+
+{% set rules = extension.recurring_transactions() %}
+{% if rules %}
+  <h3>Saved templates</h3>
+  <ul>
+  {% for rule in rules %}
+    <li><strong>{{ rule.name }}</strong> — {{ rule.narration }} ({{ rule.frequency }}, from {{ rule.start_date }}{% if rule.end_date %} through {{ rule.end_date }}{% endif %})
+      <form method="post" action="{{ url_for('extension_endpoint', extension_name=extension.name, endpoint='delete') }}" style="display:inline">
+        <input type="hidden" name="id" value="{{ rule.id }}">
+        <button type="submit">Delete</button>
+      </form>
+    </li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <p>No recurring transactions saved yet.</p>
+{% endif %}
+
+<hr>
+<h2>Projected cashflow</h2>
+<form method="get">
+  <label>Account
+    <select name="account">
+      {% for account in extension.accounts() %}
+        <option value="{{ account }}" {% if selected_account == account %}selected{% endif %}>{{ account }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Currency <input name="currency" value="{{ selected_currency }}" required></label>
+  <label>Months <input type="number" name="months" min="1" max="24" value="{{ months }}"></label>
+  <button type="submit">Update projection</button>
+</form>
+{% if selected_account %}
+  {% set projection = extension.forecast(selected_account, selected_currency, months) %}
+  {% if projection %}
+    <table>
+      <thead><tr><th>Date</th><th>Transaction</th><th>Change ({{ selected_currency }})</th><th>Projected balance ({{ selected_currency }})</th></tr></thead>
+      <tbody>
+      {% for row in projection %}
+        <tr><td>{{ row.date }}</td><td>{{ row.narration }}</td><td>{{ row.amount }}</td><td>{{ row.balance }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>No projected transactions for {{ selected_account }} in {{ selected_currency }} during this period.</p>
+  {% endif %}
+{% else %}
+  <p>Choose an account to see its projected balance.</p>
+{% endif %}
