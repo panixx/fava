@@ -24,51 +24,29 @@ if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Sequence
 
 
-_ACCOUNT_RE = re.compile(r"^[A-Z][A-Za-z0-9-]*(?::[A-Z][A-Za-z0-9-]*)*$")
-_FREQUENCIES = {"weekly", "monthly", "yearly"}
+_FREQUENCIES = {
+    "weekly": ("days", 7),
+    "biweekly": ("days", 14),
+    "monthly": ("months", 1),
+    "bimonthly": ("months", 2),
+    "quarterly": ("months", 3),
+    "semiannual": ("months", 6),
+    "annual": ("months", 12),
+    # Keep compatibility with recurring rules created by the original UI.
+    "yearly": ("months", 12),
+}
+_CREDIT_CARD_NAME = re.compile(r"credit.?card|visa|mastercard|amex|discover|(^|:)cc($|:)")
 
 
 def _next_occurrence(day: date, frequency: str, anchor_day: int) -> date:
     """Return the next scheduled date, clamping month-end dates as needed."""
-    if frequency == "weekly":
-        return day + timedelta(days=7)
-    if frequency == "monthly":
-        year = day.year + (day.month == 12)
-        month = day.month % 12 + 1
-        return date(year, month, min(anchor_day, monthrange(year, month)[1]))
-    year = day.year + 1
-    return date(year, day.month, min(anchor_day, monthrange(year, day.month)[1]))
-
-
-def _parse_postings(value: str) -> list[dict[str, str]]:
-    """Parse and validate lines in account | amount | currency format."""
-    postings = []
-    totals: dict[str, Decimal] = {}
-    for number, raw_line in enumerate(value.splitlines(), start=1):
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        parts = [part.strip() for part in line.split("|")]
-        if len(parts) != 3:
-            raise ValueError(f"Posting line {number} must have three | separated fields.")
-        account, amount_text, currency = parts
-        if not _ACCOUNT_RE.fullmatch(account):
-            raise ValueError(f"Invalid account name on posting line {number}.")
-        if not re.fullmatch(r"[A-Z][A-Z0-9'._-]*", currency):
-            raise ValueError(f"Invalid currency on posting line {number}.")
-        try:
-            amount = Decimal(amount_text)
-        except Exception as error:
-            raise ValueError(f"Invalid amount on posting line {number}.") from error
-        if not amount.is_finite():
-            raise ValueError(f"Invalid amount on posting line {number}.")
-        postings.append({"account": account, "amount": str(amount), "currency": currency})
-        totals[currency] = totals.get(currency, Decimal()) + amount
-    if len(postings) < 2:
-        raise ValueError("A recurring transaction needs at least two postings.")
-    if any(total != 0 for total in totals.values()):
-        raise ValueError("Postings must balance to zero separately for each currency.")
-    return postings
+    unit, amount = _FREQUENCIES[frequency]
+    if unit == "days":
+        return day + timedelta(days=amount)
+    month_index = day.year * 12 + day.month - 1 + amount
+    year, month = divmod(month_index, 12)
+    month += 1
+    return date(year, month, min(anchor_day, monthrange(year, month)[1]))
 
 
 class RecurringCashflow(FavaExtensionBase):
@@ -78,7 +56,10 @@ class RecurringCashflow(FavaExtensionBase):
 
     @property
     def _rules_path(self) -> Path:
-        return Path(self.ledger.beancount_file_path).resolve().parent / "fava-recurring-transactions.json"
+        return (
+            Path(self.ledger.beancount_file_path).resolve().parent
+            / "fava-recurring-transactions.json"
+        )
 
     def recurring_transactions(self) -> list[dict[str, object]]:
         """Return saved recurring transaction rules."""
@@ -91,8 +72,36 @@ class RecurringCashflow(FavaExtensionBase):
         return rules
 
     def accounts(self) -> Sequence[str]:
-        """Return ledger accounts for the report's account selector."""
+        """Return ledger accounts for the forecast account selector."""
         return sorted(self.ledger.accounts)
+
+    def payment_accounts(self) -> Sequence[str]:
+        """Return asset accounts and explicitly identifiable credit-card accounts."""
+        assets_root, liabilities_root, _equity, _income, _expenses = self.ledger.root_accounts
+        accounts = []
+        for account, details in self.ledger.accounts.items():
+            if account == assets_root or account.startswith(f"{assets_root}:"):
+                accounts.append(account)
+                continue
+            if not (account == liabilities_root or account.startswith(f"{liabilities_root}:")):
+                continue
+            account_type = details.meta.get("fava-recurring-account-type", "")
+            if account_type == "credit-card" or _CREDIT_CARD_NAME.search(account.lower()):
+                accounts.append(account)
+        return sorted(accounts)
+
+    def expense_accounts(self) -> Sequence[str]:
+        """Return accounts rooted under the ledger's configured expenses root."""
+        _assets, _liabilities, _equity, _income, expenses_root = self.ledger.root_accounts
+        return sorted(
+            account
+            for account in self.ledger.accounts
+            if account == expenses_root or account.startswith(f"{expenses_root}:")
+        )
+
+    def currencies(self) -> Sequence[str]:
+        """Return the ledger's configured operating currencies."""
+        return self.ledger.options["operating_currency"]
 
     def forecast(
         self,
@@ -158,28 +167,41 @@ class RecurringCashflow(FavaExtensionBase):
     def add(self) -> Response:
         """Save a recurring transaction template submitted by the report form."""
         try:
-            name = request.form.get("name", "").strip()
-            narration = request.form.get("narration", "").strip()
+            account = request.form.get("account", "")
+            expense_account = request.form.get("expense_account", "")
+            description = request.form.get("description", "").strip()
             frequency = request.form.get("frequency", "")
+            currency = request.form.get("currency", "")
+            amount = Decimal(request.form.get("amount", ""))
             start = date.fromisoformat(request.form.get("start_date", ""))
             end_text = request.form.get("end_date", "").strip()
             end = date.fromisoformat(end_text) if end_text else None
-            postings = _parse_postings(request.form.get("postings", ""))
-            if not name or not narration:
-                raise ValueError("Name and narration are required.")
+            if account not in self.payment_accounts():
+                raise ValueError("Choose an asset or credit-card account from the list.")
+            if expense_account not in self.expense_accounts():
+                raise ValueError("Choose an expense account from the list.")
             if frequency not in _FREQUENCIES:
                 raise ValueError("Choose a supported frequency.")
+            if currency not in self.currencies():
+                raise ValueError("Choose an operating currency from the list.")
+            if not amount.is_finite() or amount <= 0:
+                raise ValueError("Amount must be a positive number.")
             if end is not None and end < start:
                 raise ValueError("The end date must be on or after the start date.")
+
+            narration = description or f"Recurring {expense_account.rsplit(':', 1)[-1]}"
             rules = self.recurring_transactions()
             rules.append({
                 "id": uuid.uuid4().hex,
-                "name": name,
+                "name": description or expense_account.rsplit(":", 1)[-1],
                 "narration": narration,
                 "frequency": frequency,
                 "start_date": start.isoformat(),
                 "end_date": end.isoformat() if end else "",
-                "postings": postings,
+                "postings": [
+                    {"account": account, "amount": str(-amount), "currency": currency},
+                    {"account": expense_account, "amount": str(amount), "currency": currency},
+                ],
             })
             self._rules_path.write_text(json.dumps(rules, indent=2) + "\n", encoding="utf-8")
         except (OSError, ValueError) as error:

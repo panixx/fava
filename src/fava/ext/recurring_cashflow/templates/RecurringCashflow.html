@@ -8,19 +8,42 @@
 <form method="post" action="{{ request.path.rstrip('/') }}/add">
   <fieldset>
     <legend>Add recurring transaction</legend>
-    <label>Name <input name="name" required maxlength="100"></label>
-    <label>Narration <input name="narration" required maxlength="200"></label>
-    <label>Frequency
-      <select name="frequency">
-        <option value="weekly">Weekly</option>
-        <option value="monthly" selected>Monthly</option>
-        <option value="yearly">Yearly</option>
+    <label>Account
+      <select name="account" required>
+        {% for account in extension.payment_accounts() %}
+          <option value="{{ account }}">{{ account }}</option>
+        {% endfor %}
       </select>
     </label>
-    <label>First date <input type="date" name="start_date" required value="{{ today().isoformat() }}"></label>
-    <label>Last date (optional) <input type="date" name="end_date"></label>
-    <label>Postings <textarea name="postings" required rows="4" placeholder="Assets:Checking | -120.00 | USD&#10;Expenses:Rent | 120.00 | USD"></textarea></label>
-    <p>Enter one posting per line as <code>account | amount | currency</code>. Amounts must balance per currency.</p>
+    <label>Expense account
+      <select name="expense_account" required>
+        {% for account in extension.expense_accounts() %}
+          <option value="{{ account }}">{{ account }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Description (optional) <input name="description" maxlength="200"></label>
+    <label>Currency
+      <select name="currency" required>
+        {% for currency in extension.currencies() %}
+          <option value="{{ currency }}">{{ currency }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Amount <input name="amount" type="number" min="0.01" step="any" required></label>
+    <label>Frequency
+      <select name="frequency" required>
+        <option value="weekly">Weekly</option>
+        <option value="biweekly">Bi-weekly</option>
+        <option value="monthly" selected>Monthly</option>
+        <option value="bimonthly">Every two months</option>
+        <option value="quarterly">Quarterly</option>
+        <option value="semiannual">Semi-annual</option>
+        <option value="annual">Annual</option>
+      </select>
+    </label>
+    <label>Start date <input type="date" name="start_date" required value="{{ today().isoformat() }}"></label>
+    <label>End date (optional) <input type="date" name="end_date"></label>
     <button type="submit">Save recurring transaction</button>
   </fieldset>
 </form>
