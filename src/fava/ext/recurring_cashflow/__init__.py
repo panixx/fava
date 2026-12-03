@@ -239,6 +239,8 @@ class RecurringCashflow(FavaExtensionBase):
             start = date.fromisoformat(request.form.get("start_date", ""))
             end_text = request.form.get("end_date", "").strip()
             end = date.fromisoformat(end_text) if end_text else None
+            if not description:
+                raise ValueError("Description is required.")
             if account not in self.payment_accounts():
                 raise ValueError("Choose an asset or credit-card account from the list.")
             if transaction_type == "expense":
@@ -256,7 +258,6 @@ class RecurringCashflow(FavaExtensionBase):
             if end is not None and end < start:
                 raise ValueError("The end date must be on or after the start date.")
             currency = self.currencies()[0]
-            description = description or f"Recurring {category_account.rsplit(':', 1)[-1]}"
             rule = {
                 "id": identifier or uuid.uuid4().hex,
                 "name": description,

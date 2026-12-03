@@ -25,12 +25,18 @@
 </form>
 
 <form method="post" action="{{ request.path.rstrip('/') }}/add" id="recurring-transaction-form">
-  <input type="hidden" name="account" value="{{ selected_account }}">
   {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
   <fieldset class="recurring-form-grid">
     <legend>{% if editing %}Edit{% else %}Add{% endif %} Transaction</legend>
     <label class="recurring-description">Description
       <input name="description" maxlength="200" required value="{{ editing.description if editing else '' }}">
+    </label>
+    <label>Transaction account
+      <select name="account" required>
+        {% for account in extension.payment_accounts() %}
+          <option value="{{ account }}" {% if (editing.account if editing else selected_account) == account %}selected{% endif %}>{{ account }}</option>
+        {% endfor %}
+      </select>
     </label>
     <label>Transaction type
       <select name="transaction_type" id="recurring-transaction-type" required>
