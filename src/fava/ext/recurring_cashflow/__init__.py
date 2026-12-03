@@ -51,7 +51,7 @@ def _next_occurrence(day: date, frequency: str, anchor_day: int) -> date:
 class RecurringCashflow(FavaExtensionBase):
     """Manage recurring transaction templates and view a projected balance."""
 
-    report_title = "Recurring Cashflow"
+    report_title = "Forecasting"
     has_js_module = True
 
     @property
@@ -70,6 +70,19 @@ class RecurringCashflow(FavaExtensionBase):
         if not isinstance(rules, list):
             raise ValueError("The recurring transaction file must contain a JSON list.")
         return [rule for rule in rules if isinstance(rule, dict)]
+
+    def recurring_transactions_for(self, account: str) -> list[dict[str, object]]:
+        """Return templates that use the selected payment account."""
+        matching = []
+        for rule in self.recurring_transactions():
+            payment_account = rule.get("account")
+            if not payment_account:
+                postings = rule.get("postings", [])
+                if isinstance(postings, list) and postings and isinstance(postings[0], dict):
+                    payment_account = postings[0].get("account")
+            if payment_account == account:
+                matching.append(rule)
+        return matching
 
     def editing_rule(self) -> dict[str, object] | None:
         """Get a normalized rule selected for editing, if any."""

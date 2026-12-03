@@ -69,13 +69,11 @@
   </fieldset>
 </form>
 
-{% set rules = extension.recurring_transactions() %}
+{% set rules = extension.recurring_transactions_for(selected_account) %}
 {% if rules %}
-  <h3>Saved templates</h3>
+  <h3>Saved templates for {{ selected_account }}</h3>
   <table class="recurring-template-table">
-    <thead>
-      <tr><th>Description</th><th>Frequency</th><th>Dates</th><th>Actions</th></tr>
-    </thead>
+    <thead><tr><th>Description</th><th>Frequency</th><th>Dates</th><th>Actions</th></tr></thead>
     <tbody>
     {% for rule in rules %}
       <tr>
@@ -84,7 +82,7 @@
         <td>{{ rule.start_date }}{% if rule.end_date %} — {{ rule.end_date }}{% endif %}</td>
         <td class="recurring-template-actions">
           <form method="get" action="{{ request.path }}">
-            <input type="hidden" name="account" value="{{ rule.account or (rule.postings[0].account if rule.postings else selected_account) }}">
+            <input type="hidden" name="account" value="{{ selected_account }}">
             <input type="hidden" name="edit" value="{{ rule.id }}">
             <button type="submit">Edit</button>
           </form>
@@ -106,7 +104,7 @@
     .recurring-template-actions { display: flex; align-items: center; gap: 0.5rem; }
     .recurring-template-actions form { display: inline-flex; align-items: center; margin: 0; }
   </style>
-{% else %}<p>No recurring transactions saved yet.</p>{% endif %}
+{% else %}<p>No recurring transactions saved for {{ selected_account }}.</p>{% endif %}
 
 <hr>
 <h2>Projected cashflow</h2>
@@ -125,4 +123,4 @@
       <tbody>{% for row in projection %}<tr><td>{{ row.date }}</td><td>{{ row.narration }}</td><td>{{ row.amount }}</td><td>{{ row.balance }}</td></tr>{% endfor %}</tbody>
     </table>
   {% else %}<p>No projected transactions for {{ selected_account }} in {{ selected_currency }} during this period.</p>{% endif %}
-{% else %}<p>Open an asset or credit-card account in the ledger to add recurring transactions and see a projection.</p>{% endif %}
+{% else %}<p>Open an asset or credit-card account in the ledger in order to add recurring transactions and see a projection.</p>{% endif %}
