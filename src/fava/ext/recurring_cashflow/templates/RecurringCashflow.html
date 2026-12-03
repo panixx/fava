@@ -17,9 +17,10 @@
         {% endfor %}
       </select>
     </label>
+    {% if editing %}<input type="hidden" name="edit" value="{{ editing.id }}">{% endif %}
     <input type="hidden" name="currency" value="{{ selected_currency }}">
     <input type="hidden" name="months" value="{{ months }}">
-    <button type="submit">Select account</button>
+    <button type="submit">{% if editing %}Change transaction account{% else %}Select account{% endif %}</button>
   </fieldset>
 </form>
 
@@ -28,8 +29,8 @@
   {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
   <fieldset class="recurring-form-grid">
     <legend>{% if editing %}Edit{% else %}Add{% endif %} Transaction</legend>
-    <label class="recurring-description">Description (optional)
-      <input name="description" maxlength="200" value="{{ editing.description if editing else '' }}">
+    <label class="recurring-description">Description
+      <input name="description" maxlength="200" required value="{{ editing.description if editing else '' }}">
     </label>
     <label>Transaction type
       <select name="transaction_type" id="recurring-transaction-type" required>
@@ -65,12 +66,14 @@
         <option value="annual" {% if editing and editing.frequency in ['annual', 'yearly'] %}selected{% endif %}>Annual</option>
       </select>
     </label>
-    <label>Start date
-      <input type="date" name="start_date" required value="{{ editing.start_date if editing else today().isoformat() }}">
-    </label>
-    <label>End date (optional)
-      <input type="date" name="end_date" value="{{ editing.end_date if editing and editing.end_date else '' }}">
-    </label>
+    <div class="recurring-date-row">
+      <label>Start date
+        <input type="date" name="start_date" required value="{{ editing.start_date if editing else today().isoformat() }}">
+      </label>
+      <label>End date (optional)
+        <input type="date" name="end_date" value="{{ editing.end_date if editing and editing.end_date else '' }}">
+      </label>
+    </div>
     <p class="recurring-currency-note">Currency defaults to {{ extension.currencies()[0] }} from the ledger's operating currency.</p>
     <div class="recurring-form-actions">
       <button type="submit" {% if not selected_account %}disabled{% endif %}>{% if editing %}Save changes{% else %}Add recurring transaction{% endif %}</button>
@@ -161,15 +164,28 @@
   #recurring-transaction-form .recurring-form-actions {
     grid-column: 1 / -1;
   }
-  #recurring-transaction-form .recurring-currency-note { margin: 0; }
-  #recurring-transaction-form .recurring-form-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
+  #recurring-transaction-form .recurring-date-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: end;
   }
+  #recurring-transaction-form .recurring-date-row label {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-weight: 500;
+  }
+  #recurring-transaction-form .recurring-date-row input { width: 100%; min-width: 0; min-height: 2.5rem; }
+  #recurring-transaction-form .recurring-currency-note { margin: 0; }
+  #recurring-transaction-form .recurring-form-actions { display: flex; align-items: center; gap: 0.75rem; }
   @media (max-width: 600px) {
-    #recurring-transaction-form .recurring-form-grid { grid-template-columns: minmax(0, 1fr); }
+    #recurring-transaction-form .recurring-form-grid,
+    #recurring-transaction-form .recurring-date-row { grid-template-columns: minmax(0, 1fr); }
     #recurring-transaction-form .recurring-description,
+    #recurring-transaction-form .recurring-date-row,
     #recurring-transaction-form .recurring-currency-note,
     #recurring-transaction-form .recurring-form-actions { grid-column: auto; }
   }
