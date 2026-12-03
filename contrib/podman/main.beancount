@@ -1,0 +1,19 @@
+# Podman test ledger for the recurring cashflow extension.
+option "title" "Recurring Cashflow Demo"
+option "operating_currency" "USD"
+
+2026-01-01 custom "fava-extension" "fava.ext.recurring_cashflow"
+
+2020-01-01 open Assets:Checking USD
+2020-01-01 open Expenses:Rent USD
+2020-01-01 open Expenses:Utilities USD
+2020-01-01 open Income:Salary USD
+2020-01-01 open Equity:Opening-Balances USD
+
+2025-01-01 * "Opening balance"
+  Assets:Checking  5000.00 USD
+  Equity:Opening-Balances -5000.00 USD
+
+2025-01-02 * "Example salary"
+  Assets:Checking  3500.00 USD
+  Income:Salary -3500.00 USD
